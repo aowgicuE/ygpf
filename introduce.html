@@ -62,8 +62,9 @@ body{font-family:"WS","Wanted Sans",Pretendard,"Apple SD Gothic Neo","Malgun Got
 #grain{position:absolute;inset:0;z-index:2;pointer-events:none}
 
 /* ── 답 : 칸이 전체를 덮는다 ── */
-#panel{position:absolute;inset:0;z-index:10;background:var(--tile);overflow:hidden;visibility:hidden}
-#panel.on{visibility:visible}
+#panel{position:absolute;inset:0;z-index:10;background:var(--tile);overflow:hidden;display:none}
+/* visibility로 켜면 애니메이션 중인 자식이 hidden을 물고 남는 크롬 문제가 있어 display로 켠다 */
+#panel.on{display:block}
 #wave{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #art{position:absolute;transform-origin:0 0}
 #art>*{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -212,7 +213,7 @@ core.addEventListener('pointerleave',()=>{tx=ty=.5;lr||=requestAnimationFrame(li
 core.addEventListener('pointerenter',()=>{SHEET.forEach((_,i)=>setTimeout(()=>sheet(i),i*60))},{once:true});
 
 /* ───── 답 화면 배치 : 글자 크기와 단 수를 영역에 맞춰 고른다 ───── */
-let F={};
+let F={},run_=0;
 const px=(e,o)=>{for(const k in o)e.style[k]=typeof o[k]=='number'?o[k]+'px':o[k]};
 function tryFit(w,h,lo,hi){const long=txt.textContent.length>600&&w>1050;                                   // 들어가는 것 중 가장 큰 글자, 같으면 단이 적은 쪽
   let best=null;
@@ -285,10 +286,11 @@ function play(i,rev,dur){
   const fade=(e,a,b)=>e.animate(rev?[{opacity:1},{opacity:0,offset:.34},{opacity:0}]:[{opacity:0},{opacity:0,offset:a},{opacity:1,offset:b},{opacity:1}],{duration:dur,fill:'both'});
   anims=[panel.animate({clipPath:d(K.clip)},o),ph.animate({transform:d(K.head)},o),art.animate({transform:d(K.art)},o),fade(ans,.52,.98),
     back.animate(rev?[{transform:'none'},{transform:'scale(0)',offset:.3},{transform:'scale(0)'}]:[{transform:'scale(0)'},{transform:'scale(0)',offset:.66},{transform:'none'}],{duration:dur,easing:rev?'linear':'cubic-bezier(.3,.9,.4,1)',fill:'both'})];
-  return anims[0].finished;
+  // 브라우저가 애니메이션을 멈춰 둬도(가려진 창 등) 제시간이 지나면 끝난 상태로 넘긴다. 글이 투명한 채로 남지 않게 한다
+  return Promise.race([anims[0].finished,new Promise(r=>setTimeout(r,dur+450))]);
 }
 async function show(i){
-  if(busy||open>=0)return;busy=true;open=i;const Q=QA[i],A=act[i];
+  if(busy||open>=0)return;busy=true;open=i;const Q=QA[i],A=act[i],id=++run_,now=()=>open==i&&id==run_;
   panel.style.setProperty('--a',Q.c);ph.innerHTML=qs[i].querySelector('.h').innerHTML;
   txt.replaceChildren(...Q.a.map(t=>{const p=document.createElement('p');p.textContent=t;if(t[0]=='[')p.className='say';return p}));
   const a0=$('#a0'),a1=$('#a1'),a2=$('#a2');a0.src=qs[i].querySelector('img').src;a2.src=END[i];a2.style.opacity=0;a1.style.opacity=0;a0.style.opacity=1;
@@ -296,9 +298,9 @@ async function show(i){
   ans.scrollTop=0;panel.classList.add('on');layPanel();core.inert=true;
   // 물건은 하던 동작을 이어 가다 고해상도 렌더로 바뀐다
   const ready=a2.decode().catch(()=>{}),t0=performance.now();
-  cancelAnimationFrame(wt);wave(0);(function rip(t){if(open!=i)return;const q=calm.matches?1:clamp((t-t0-260)/1500,0,1);wave(1-(1-q)**2.4);if(q<1)wt=requestAnimationFrame(rip)})(t0);
-  (function go(t){if(open!=i)return;const p=calm.matches?1:clamp(p0+(t-t0)/900,0,1);if(im.ok){frame(a1,im,p);a1.style.opacity=1;a0.style.opacity=0}
-    if(p<1)requestAnimationFrame(go);else ready.then(()=>{if(open!=i)return;const d=im.ok?160:320;a2.animate([{opacity:0},{opacity:1}],{duration:d,fill:'forwards'}).finished.then(()=>{if(open==i)a0.style.opacity=a1.style.opacity=0},()=>{})})})(t0);
+  cancelAnimationFrame(wt);wave(0);(function rip(t){if(!now())return;const q=calm.matches?1:clamp((t-t0-260)/1500,0,1);wave(1-(1-q)**2.4);if(q<1)wt=requestAnimationFrame(rip)})(t0);
+  (function go(t){if(!now())return;const p=calm.matches?1:clamp(p0+(t-t0)/900,0,1);if(im.ok){frame(a1,im,p);a1.style.opacity=1;a0.style.opacity=0}
+    if(p<1)requestAnimationFrame(go);else ready.then(()=>{if(!now()||!a2.naturalWidth)return;a2.style.opacity=1;a2.animate([{opacity:0},{opacity:1}],im.ok?160:320).finished.then(()=>{if(now())a0.style.opacity=a1.style.opacity=0},()=>{})})})(t0);
   await play(i,false,dur).catch(()=>{});anims.forEach(a=>a.cancel());anims=[];busy=false;back.focus({preventScroll:true,focusVisible:false});
 }
 async function hide(){
